@@ -8,6 +8,9 @@ from gdo.table.MethodQueryTable import MethodQueryTable
 
 class overview(MethodQueryTable):
 
+    def gdo_method_hidden(self) -> bool:
+        return True
+
     def gdo_table(self) -> GDO:
         return GDO_User.table()
 
