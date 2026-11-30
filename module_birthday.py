@@ -32,7 +32,7 @@ class module_birthday(GDO_Module):
 
     def gdo_module_config(self) -> list[GDT]:
         return [
-            GDT_PageLocation('birthday_position').not_null().initial('_none'),
+            GDT_PageLocation('birthday_position').not_null().initial('_left_bar'),
         ]
 
     def gdo_user_config(self) -> list[GDT]:
@@ -43,6 +43,7 @@ class module_birthday(GDO_Module):
             GDT_Date('birthday'),
             GDT_Bool('email_me_birthdays').not_null().initial('0'),
             GDT_Bool('announce_my_birthday').not_null().initial('0'),
+            GDT_Bool('birthday_reveal_age').not_null().initial('0'),
         ]
 
     def birthday_query(self) -> Query:
@@ -64,6 +65,16 @@ class module_birthday(GDO_Module):
     def upcoming_birthday_count(self, days: int = 7) -> int:
         return len(self.upcoming_birthdays(days))
 
+    def sidebar_birthday_counts(self) -> tuple[int, int]:
+        today = Time.get_datetime().date()
+        dates = [GDO_User.quote((today + timedelta(days=day)).strftime('%m-%d')) for day in range(8)]
+        month_day = "DATE_FORMAT(setting_birthday.uset_val, '%m-%d')"
+        query = self.birthday_query().only_select(
+            f'COALESCE(SUM({month_day}={dates[0]}), 0), COUNT(*)'
+        ).where(f'{month_day} IN ({", ".join(dates)})')
+        today_count, total = map(int, query.exec(False).fetch_row())
+        return today_count, total - today_count
+
     def gdo_init(self):
         pass
 
@@ -74,5 +85,5 @@ class module_birthday(GDO_Module):
     def gdo_init_sidebar(self, page: 'GDT_Page'):
         if page_bar := self.get_config_value('birthday_position'):
             page_bar.add_field(
-                GDT_Link().href(self.href('overview')).text('birthday_count', (self.upcoming_birthday_count(),)).icon('cake')
+                GDT_Link().href(self.href('overview')).text('birthday_count', self.sidebar_birthday_counts()).icon('cake')
             )
