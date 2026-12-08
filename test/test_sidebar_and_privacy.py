@@ -61,3 +61,20 @@ class BirthdayDisplayTest(TestCase):
               patch('gdo.birthday.method.overview.t', side_effect=lambda _key, args: '%d, %dy' % args)):
             self.assertEqual('12-28', overview.format_birthday(row.gdo_val('birthday')))
             self.assertEqual('1980, 46y', overview.render_birthday_year(None, row))
+
+    def test_birthday_column_appends_eta_to_the_next_utc_occurrence(self):
+        row = Mock()
+        row.gdo_val.return_value = '01-01'
+        now = datetime(2026, 12, 31, 12, tzinfo=timezone.utc)
+        with (patch('gdo.birthday.method.overview.Time.get_datetime', return_value=now),
+              patch('gdo.birthday.method.overview.Time.human_duration', return_value='12h') as duration,
+              patch('gdo.birthday.method.overview.t', side_effect=lambda key, args: '(ETA: %s)' % args)):
+            self.assertTrue(overview().render_birthday(None, row).endswith(' (ETA: 12h)'))
+        duration.assert_called_once_with(12 * 3600, with_millis=False)
+
+    def test_eta_handles_today_and_leap_day_without_needing_birth_year(self):
+        now = datetime(2026, 2, 28, 12, tzinfo=timezone.utc)
+        self.assertEqual(0, overview.birthday_eta('02-28', now))
+        target = datetime(2028, 2, 29, tzinfo=timezone.utc)
+        self.assertEqual((target - now).total_seconds(), overview.birthday_eta('02-29', now))
+        self.assertIsNone(overview.birthday_eta('02-30', now))

@@ -1,3 +1,6 @@
+from calendar import isleap
+from datetime import date, datetime, time
+
 from gdo.base.GDO import GDO
 from gdo.base.Query import Query
 from gdo.base.Render import Mode
@@ -60,11 +63,34 @@ class overview(MethodQueryTable):
         render = getattr(GDT_Date, 'render_birthday', None)
         return render(month_day) if render else (month_day or '---')
 
+    @staticmethod
+    def birthday_eta(month_day: str | None, now: datetime) -> float | None:
+        if not month_day:
+            return None
+        try:
+            birthday = date.fromisoformat(f'2000-{month_day}')
+        except ValueError:
+            return None
+        today = now.date()
+        if (birthday.month, birthday.day) == (today.month, today.day):
+            return 0
+        year = today.year + ((birthday.month, birthday.day) < (today.month, today.day))
+        if (birthday.month, birthday.day) == (2, 29):
+            while not isleap(year):
+                year += 1
+        target = datetime.combine(birthday.replace(year=year), time.min, tzinfo=now.tzinfo)
+        return (target - now).total_seconds()
+
     def render_birthday(self, _field, user) -> str:
-        value = html(self.format_birthday(user.gdo_val('birthday')))
-        if user.gdo_val('birthday') == Time.get_datetime().strftime('%m-%d'):
-            return f'<span class="birthday-today" title="{html(t("birthday_today"))}">🎂 {value}</span>'
-        return value
+        month_day = user.gdo_val('birthday')
+        value = html(self.format_birthday(month_day))
+        seconds = self.birthday_eta(month_day, Time.get_datetime())
+        if seconds is None:
+            return value
+        if seconds == 0:
+            value = f'<span class="birthday-today" title="{html(t("birthday_today"))}">🎂 {value}</span>'
+        duration = Time.human_duration(seconds, with_millis=False)
+        return f'{value} {html(t("birthday_eta", (duration,)))}'
 
     def render_gdo(self, user: GDO, mode: Mode):
         birthday = self.format_birthday(user.gdo_val('birthday'))
